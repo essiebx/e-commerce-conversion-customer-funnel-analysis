@@ -350,6 +350,7 @@ To process a new or updated Retailrocket dataset from scratch:
    - `reports/funnel_summary.csv`
    - `reports/segment_summary.csv`
    - `reports/revenue_opportunity.csv`
+   - `reports/data_quality_summary.csv` (copied when `data/processed/data_quality_summary.csv` exists)
    - `reports/funnel_conversion.png`
    - `reports/manifest.json`
 
@@ -391,10 +392,10 @@ python -m unittest discover -s tests -v
 
 ## Automation & CI/CD
 
-Continuous integration workflows are configured in `.github/workflows/`:
+Continuous integration workflows are configured in `.github/workflows/` using Node.js 24-compatible GitHub Actions (`actions/checkout@v6`, `actions/setup-python@v6`, and `stefanzweifel/git-auto-commit-action@v7`):
 
-- **[`tests.yml`](.github/workflows/tests.yml):** Automatically triggers on every push and pull request. Sets up Python 3.12, installs dependencies from `requirements.txt`, and executes the complete test suite.
-- **[`refresh-reports.yml`](.github/workflows/refresh-reports.yml):** Scheduled daily cron job (and manual `workflow_dispatch`) that runs the pipeline on updated source data, regenerates reports, runs tests, and automatically commits refreshed report artifacts.
+- **[`tests.yml`](.github/workflows/tests.yml):** Triggers on `push`, `pull_request`, and manual `workflow_dispatch`. Sets up Python 3.12 with pip caching, installs dependencies from `requirements.txt`, and executes the unit test suite.
+- **[`refresh-reports.yml`](.github/workflows/refresh-reports.yml):** Scheduled daily cron job (`0 6 * * *`) and manual `workflow_dispatch`. Runs the pipeline/analysis scripts when `data/raw/retailrocket/events.csv`, `data/raw/events.csv`, or `data/processed/ecommerce_funnel_events_clean.csv` is available, or skips regeneration with a workflow notice when raw/processed data is excluded (the default for public deployments). Verifies the required report contract files in `reports/`, runs the unit test suite, and commits updated report artifacts when regenerated.
 
 ---
 
