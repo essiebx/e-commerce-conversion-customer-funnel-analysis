@@ -2,11 +2,12 @@
 
 [![Python](https://img.shields.io/badge/Python-3.10+-3776AB.svg)](https://www.python.org/)
 [![Streamlit](https://img.shields.io/badge/Streamlit-1.40+-FF4B4B.svg)](https://streamlit.io/)
+[![Live Dashboard](https://img.shields.io/badge/Live_Dashboard-Streamlit_Cloud-FF4B4B.svg)](https://ecommerce-customer-funnel-analysis.streamlit.app/)
 [![Plotly](https://img.shields.io/badge/Plotly-5.24+-3F4F75.svg)](https://plotly.com/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![CI Tests](https://github.com/essiebx/e-commerce-conversion-customer-funnel-analysis/actions/workflows/tests.yml/badge.svg)](.github/workflows/tests.yml)
 
-An end-to-end e-commerce customer conversion and funnel analysis framework built on **2.75M+ real-world Retailrocket interaction events**. This project provides a modular ETL data pipeline, chronological stage-to-stage conversion analysis, SQL analytical queries, Jupyter research notebooks, and an interactive decision-support **Streamlit dashboard**.
+An end-to-end e-commerce customer conversion and funnel analysis framework built on **2.75M+ real-world Retailrocket interaction events**. This project provides a modular ETL data pipeline, chronological stage-to-stage conversion analysis, SQL analytical queries, Jupyter research notebooks, and an interactive decision-support **Streamlit dashboard** ([live site](https://ecommerce-customer-funnel-analysis.streamlit.app/)).
 
 ---
 
@@ -95,7 +96,9 @@ Unlike naive funnel models that count distinct users per stage independently, th
 
 ## Interactive Streamlit Dashboard
 
-The Streamlit web application (`app.py`) provides an intuitive decision-support tool for business stakeholders and analysts.
+**Live Dashboard:** [https://ecommerce-customer-funnel-analysis.streamlit.app/](https://ecommerce-customer-funnel-analysis.streamlit.app/)
+
+The Streamlit web application (`app.py`) provides an intuitive decision-support tool for business stakeholders and analysts, reading from the pre-computed artifacts in `reports/`. To run it locally:
 
 ```bash
 streamlit run app.py
@@ -413,7 +416,9 @@ When interpreting analysis results, consider the structural characteristics of t
 
 ### Streamlit Community Cloud (Recommended)
 
-The dashboard is fully compatible with free hosting on **Streamlit Community Cloud**:
+**Live Deployment:** [https://ecommerce-customer-funnel-analysis.streamlit.app/](https://ecommerce-customer-funnel-analysis.streamlit.app/)
+
+The dashboard is hosted on **Streamlit Community Cloud** and serves directly from the committed report artifacts in `reports/`:
 
 1. **Commit Generated Reports:** Ensure the lightweight files under `reports/` (`funnel_summary.csv`, `segment_summary.csv`, `revenue_opportunity.csv`, `data_quality_summary.csv`, `manifest.json`) are committed to your GitHub repository.
 2. **Keep Large Data Excluded:** Verify that `data/raw/` and `data/processed/` remain ignored by `.gitignore`.
