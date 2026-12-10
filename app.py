@@ -1,5 +1,13 @@
 """Retaillytics: Executive E-Commerce Conversion & Customer Funnel Analytics."""
+
 from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pandas as pd
+import plotly.graph_objects as go
+import streamlit as st
 
 from pages_retaillytics import (
     render_audience_cohorts_page,
@@ -10,14 +18,6 @@ from pages_retaillytics import (
     render_product_analytics_page,
     render_settings_page,
 )
-
-
-import json
-from pathlib import Path
-
-import pandas as pd
-import plotly.graph_objects as go
-import streamlit as st
 
 ROOT = Path(__file__).resolve().parent
 REPORTS_PATH = ROOT / "reports"
@@ -752,7 +752,7 @@ def main() -> None:
     elif active_page == "Data Quality":
         render_data_quality_page(quality_df, repeat_buyer_df, manifest, kpi_card, PALETTE)
     else:
-        render_settings_page(manifest, REPORTS_PATH)
+        render_settings_page(manifest)
 
 
 if __name__ == "__main__":
