@@ -410,6 +410,17 @@ When interpreting analysis results, consider the structural characteristics of t
 - **Unit Value Indicators:** Raw Retailrocket transactions do not record order monetary amounts or product prices. In normalized data, `cart_value` and `revenue` are unit indicators (`1.00`), serving as transaction count metrics rather than total currency figures.
 - **Top-of-Funnel Visibility:** The raw event stream records interaction on product pages (`view`), additions to cart (`addtocart`), and checkout completions (`transaction`). It does not record top-level homepage or category landing visits, nor mid-checkout form fields.
 
+### Upgraded 5-Row Product Analytics Layout
+
+`app.py` renders a light-theme dashboard (`#F1F5F9` slate canvas, `#FFFFFF` surfaces, `#14263D` navy typography, `#14B8A6` teal primary conversion accents, `#2563EB` blue progression, `#F97360` coral abandonment highlights, and `#F4B942` amber opportunity markers) organized into five rows plus a methodology audit panel:
+
+1. **Header, Project Overview & Critical Bottleneck Callout:** Displays data snapshot freshness, business problem, primary objective, scope boundaries, and a callout highlighting the highest-abandonment stage transition.
+2. **Row 1 — KPI Cards:** Tracks **Unique Visitors**, **Total Transactions**, **Overall Conversion** (`product_view` -> `purchase`), **Add-to-Cart Rate**, and **Cart-to-Purchase** rate.
+3. **Row 2 — Conversion Funnel & Stage Abandonment:** Displays chronological stage progression alongside transition-level entering, progressed, and lost user counts.
+4. **Row 3 — Conversion Trends & Segment Coverage:** Supports daily and weekly trend switching with date filtering and partial-period controls, while explicitly noting that Retailrocket lacks client device, channel, and campaign attributes.
+5. **Row 4 — Top Product Performance & Purchase Latency:** Ranks top-viewed item IDs and displays chronological transition latency within a 7-day (168h) attribution window.
+6. **Row 5 — Event Activity Heatmap & Experiment Prioritization Matrix:** Contrasts day-of-week by UTC-hour event volume with purchase-to-view efficiency and quantifies normalized user lift scenarios.
+
 ---
 
 ## Production Deployment

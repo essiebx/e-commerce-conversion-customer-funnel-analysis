@@ -1,0 +1,3 @@
+transition,from_stage,to_stage,entering_users,progressed_users,abandoned_users,abandonment_rate,progression_rate,is_highest_abandonment
+Product View → Add to Cart,product_view,cart,1404179,32934,1371245,0.976546,0.023454,True
+Add to Cart → Transaction,cart,purchase,32934,9952,22982,0.69782,0.30218,False

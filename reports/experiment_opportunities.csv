@@ -1,0 +1,5 @@
+initiative,target_transition,abandoned_users,abandonment_rate,incremental_users_1pct_lift,incremental_users_5pct_rel_lift,impact_score,effort_score,priority_tier
+"PDP Social Proof, Stock & Shipping Transparency",Product View → Add to Cart,1371245,0.976546,14042,1647,9.2,4.0,P1 - Immediate
+Search Relevance & Personalized Recommendations,Product View → Add to Cart,1371245,0.976546,14042,1647,8.5,6.5,P1 - High
+Guest Checkout & Streamlined Payment Flow,Add to Cart → Transaction,22982,0.69782,329,498,7.8,4.5,P1 - High
+Automated Cart Abandonment Recovery Triggers,Add to Cart → Transaction,22982,0.69782,329,498,7.2,3.5,P2 - Quick Win

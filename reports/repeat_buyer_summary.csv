@@ -1,0 +1,4 @@
+metric,count,share_of_purchasers,notes
+First-Time Purchasers (1 order),9143,0.780186,Unique buyers with exactly 1 purchase event in dataset
+Repeat Purchasers (2+ orders),2576,0.219814,Unique buyers with 2 or more chronological purchase events
+Repeat Purchase Events,10738,0.478158,Purchase events beyond each buyer's first transaction

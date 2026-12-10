@@ -1,4 +1,4 @@
-campaign,channel,device,stage,users
-unknown,unknown,unknown,cart,37722
-unknown,unknown,unknown,product_view,1404179
-unknown,unknown,unknown,purchase,11719
+campaign,channel,device,stage,users,events,normalized_cart_indicator,normalized_purchase_indicator
+unknown,unknown,unknown,cart,37722,69332,0.0,0.0
+unknown,unknown,unknown,product_view,1404179,2664312,0.0,0.0
+unknown,unknown,unknown,purchase,11719,22457,22457.0,22457.0
