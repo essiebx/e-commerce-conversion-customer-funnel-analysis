@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -9,6 +10,9 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+from analytics.statistics import wilson_interval
+from pipeline.config import load_settings
+from pipeline.freshness import check_freshness
 from pages_retaillytics import (
     render_audience_cohorts_page,
     render_behavioral_trends_page,
@@ -58,7 +62,11 @@ def load_csv_cached(filename: str, mtime: float) -> pd.DataFrame:
     path = REPORTS_PATH / filename
     if not path.exists():
         return pd.DataFrame()
-    return pd.read_csv(path)
+    try:
+        return pd.read_csv(path)
+    except Exception as exc:
+        st.error(f"Failed to load report artifact `{filename}`: {exc}")
+        return pd.DataFrame()
 
 
 def file_mtime(filename: str) -> float:
@@ -331,8 +339,13 @@ def render_overview_page(
         date_label = f"{start_d} to {end_d}" if end_d else "All events"
         st.selectbox("Date range", [date_label], label_visibility="collapsed")
     with f3:
-        st.caption("User scope")
-        st.selectbox("User scope", ["All eligible users (<= 7d)"], label_visibility="collapsed")
+        st.caption("Funnel scope")
+        st.selectbox(
+            "Funnel scope",
+            ["Unbounded chronological"],
+            label_visibility="collapsed",
+            help="Stages are counted only if timestamps satisfy product_view <= cart <= purchase with no gap limit. Not a session funnel; the 7d limit applies only to time-to-convert panels.",
+        )
     with f4:
         st.caption("Export")
         csv_bytes = funnel.to_csv(index=False).encode("utf-8") if not funnel.empty else b""
@@ -355,36 +368,46 @@ def render_overview_page(
     overall_rate = (buyers / viewers) if viewers > 0 else 0.0
     atc_rate = (cart_users / viewers) if viewers > 0 else 0.0
 
+    overall_ci = wilson_interval(buyers, viewers)
+    atc_ci = wilson_interval(cart_users, viewers)
+
     c1, c2, c3, c4 = st.columns(4)
     with c1:
         kpi_card(
             "Overall Conversion Rate",
             f"{overall_rate:.2%}",
-            "Product View -> Transaction",
-            "Share of product viewers who complete a chronological transaction within 7 days.",
+            f"95% CI: ±{((overall_ci.upper - overall_ci.lower) / 2):.2%} (Wilson)",
+            f"Share of product viewers who reach purchase chronologically (95% Wilson CI: [{overall_ci.lower:.2%}, {overall_ci.upper:.2%}]).",
             value_color=PALETTE["teal"],
         )
     with c2:
         kpi_card(
             "Total Unique Visitors",
             f"{total_visitors:,}",
-            f"{viewers:,} product viewers",
-            "Distinct visitors recorded across chronological funnel stages.",
+            f"{viewers:,} viewers ({max(total_visitors - viewers, 0):,} direct)",
+            "Distinct visitors recorded across all events. Visitors with no product_view are excluded from the view-anchored funnel.",
         )
     with c3:
         kpi_card(
-            "Total Transactions",
+            "Transaction Events",
             f"{total_tx:,}",
-            f"{buyers:,} unique buyers",
-            "Completed purchase events in source logs (unit count indicators; no currency values).",
+            f"{buyers:,} funnel-stage purchasers",
+            "Purchase-stage event rows (line-item level, not unique order IDs). Unique buyers with any purchase event (including direct/out-of-order) may exceed funnel-stage purchasers.",
         )
     with c4:
         kpi_card(
-            "Add-to-Cart Progression",
+            "View → Cart Rate",
             f"{atc_rate:.2%}",
-            f"{cart_users:,} cart users",
-            "Share of product viewers who add at least one item to cart.",
+            f"95% CI: ±{((atc_ci.upper - atc_ci.lower) / 2):.2%} (Wilson)",
+            f"Share of product viewers who add an item to cart chronologically (95% Wilson CI: [{atc_ci.lower:.2%}, {atc_ci.upper:.2%}]).",
             value_color=PALETTE["blue"],
+        )
+
+    unattributed = max(total_visitors - viewers, 0)
+    if unattributed > 0:
+        st.caption(
+            f"Note: **{unattributed:,} visitors ({unattributed / max(total_visitors, 1):.2%})** recorded no `product_view` "
+            "and are excluded from the view-anchored funnel (Retailrocket snapshot: 3,321 carted, 428 purchased directly)."
         )
 
     st.markdown("<div style='height: 1.15rem;'></div>", unsafe_allow_html=True)
@@ -432,16 +455,16 @@ def render_overview_page(
                     y=tdf[rate_col],
                     name="Daily conversion",
                     mode="lines",
-                    line=dict(color=PALETTE["teal"], width=2.2),
+                    line=dict(color="rgba(20, 184, 166, 0.35)", width=1.2),
                 )
             )
             trend_fig.add_trace(
                 go.Scatter(
                     x=tdf["dt"],
                     y=tdf["rolling_7d"],
-                    name="7-day average",
+                    name="7-day rolling avg",
                     mode="lines",
-                    line=dict(color=PALETTE["navy"], width=1.6, dash="dot"),
+                    line=dict(color=PALETTE["navy"], width=2.5),
                 )
             )
             trend_fig.update_yaxes(tickformat=".2%")
@@ -460,9 +483,10 @@ def render_overview_page(
                 <div style="font-size: 0.9rem; color: {PALETTE["navy"]}; margin-top: 0.25rem;">
                     The largest relative drop-off occurs between <strong>{worst["transition"]}</strong>
                     (<strong>{worst["abandonment_rate"]:.1%}</strong> drop-off,
-                    <strong>{int(worst["abandoned_users"]):,}</strong> users lost).
-                    Investigate product relevance, pricing clarity, and product-page usability before prioritizing
-                    downstream checkout changes.
+                    <strong>{int(worst["abandoned_users"]):,}</strong> users lost —
+                    <strong>{int(worst["abandoned_users"]) / max(total_visitors, 1):.1%}</strong> of all visitors).
+                    <br/><strong>What to check next:</strong> PDP load time, search→PDP clickthrough,
+                    price/shipping visibility above the fold, and Add-to-Cart button placement before prioritizing checkout changes.
                 </div>
             </div>
             """,
@@ -681,7 +705,17 @@ def main() -> None:
     repeat_buyer_df = load_csv_cached("repeat_buyer_summary.csv", file_mtime("repeat_buyer_summary.csv"))
 
     manifest_path = REPORTS_PATH / "manifest.json"
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.exists() else {}
+    manifest = {}
+    manifest_short_hash = "n/a"
+    if manifest_path.exists():
+        try:
+            manifest_bytes = manifest_path.read_bytes()
+            manifest_short_hash = hashlib.sha256(manifest_bytes).hexdigest()[:8]
+            manifest = json.loads(manifest_bytes.decode("utf-8"))
+        except Exception as exc:
+            st.error(f"Failed to parse `reports/manifest.json`: {exc}")
+    settings = load_settings()
+    freshness = check_freshness(manifest, sla_hours=settings.freshness_sla_hours)
 
     with st.sidebar:
         st.markdown(
@@ -695,41 +729,69 @@ def main() -> None:
             unsafe_allow_html=True,
         )
 
-        st.session_state.setdefault("active_page", "Overview")
-        st.session_state.setdefault("_last_ws", WORKSPACE_PAGES[0])
-        st.session_state.setdefault("_last_sys", SYSTEM_PAGES[0])
+        st.session_state.setdefault("active_page", WORKSPACE_PAGES[0])
+
+        def _on_ws_change() -> None:
+            choice = st.session_state.get("ws_nav")
+            if choice is not None:
+                st.session_state["active_page"] = choice
+                st.session_state["sys_nav"] = None
+
+        def _on_sys_change() -> None:
+            choice = st.session_state.get("sys_nav")
+            if choice is not None:
+                st.session_state["active_page"] = choice
+                st.session_state["ws_nav"] = None
+
+        active_page = st.session_state["active_page"]
+        ws_index = WORKSPACE_PAGES.index(active_page) if active_page in WORKSPACE_PAGES else None
+        sys_index = SYSTEM_PAGES.index(active_page) if active_page in SYSTEM_PAGES else None
 
         st.markdown('<div class="nav-group-label">Workspace</div>', unsafe_allow_html=True)
-        ws_choice = st.radio(
+        st.radio(
             "Workspace navigation",
             WORKSPACE_PAGES,
-            index=WORKSPACE_PAGES.index(st.session_state["_last_ws"]),
+            index=ws_index,
+            key="ws_nav",
+            on_change=_on_ws_change,
             label_visibility="collapsed",
         )
 
         st.markdown('<div class="nav-group-label">System</div>', unsafe_allow_html=True)
-        sys_choice = st.radio(
+        st.radio(
             "System navigation",
             SYSTEM_PAGES,
-            index=SYSTEM_PAGES.index(st.session_state["_last_sys"]),
+            index=sys_index,
+            key="sys_nav",
+            on_change=_on_sys_change,
             label_visibility="collapsed",
         )
 
-        if ws_choice != st.session_state["_last_ws"]:
-            st.session_state["_last_ws"] = ws_choice
-            st.session_state["active_page"] = ws_choice
-        elif sys_choice != st.session_state["_last_sys"]:
-            st.session_state["_last_sys"] = sys_choice
-            st.session_state["active_page"] = sys_choice
-
         active_page = st.session_state["active_page"]
 
+        age_label = f"{freshness.age_hours:.1f}h ago" if freshness.age_hours is not None else "unknown"
+        age_color = "#DC2626" if freshness.is_stale else PALETTE["teal_dark"]
         st.markdown(
             f"""
             <div class="sidebar-footer">
-                <div><strong>Dataset:</strong> Retailrocket</div>
-                <div><strong>Window:</strong> &lt;= 7d chronological</div>
-                <div><strong>Version:</strong> v1.0 (UI Redesign)</div>
+                <div style="font-size:0.68rem;text-transform:uppercase;letter-spacing:0.05em;color:{PALETTE["slate"]};margin-bottom:0.35rem;font-weight:600;">Active settings</div>
+                <div title="Stages are counted only if timestamps are strictly ordered: product view before cart before purchase. No gap limit between stages."><strong>Funnel:</strong> Unbounded chronological</div>
+                <div title="Applies to time-to-convert panels only; does not filter the funnel."><strong>Time-to-convert:</strong> &le; 7d</div>
+                <div style="border-top:1px solid {PALETTE["border"]};margin:0.55rem 0;"></div>
+                <div style="font-size:0.68rem;text-transform:uppercase;letter-spacing:0.05em;color:{PALETTE["slate"]};margin-bottom:0.35rem;font-weight:600;">Metadata &amp; policy</div>
+                <div><strong>Dataset:</strong> Retailrocket (<code>{manifest_short_hash}</code>)</div>
+                <div><strong>Freshness:</strong> <span style="color:{age_color};font-weight:600;">{age_label}</span> (SLA &le; {settings.freshness_sla_hours:.0f}h)</div>
+                <div><strong>Access:</strong> Aggregated, anonymized only</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+    if freshness.is_stale:
+        st.markdown(
+            f"""
+            <div style="background-color:#FEF2F2;border:1px solid #FCA5A5;border-left:5px solid #DC2626;border-radius:10px;padding:0.85rem 1.15rem;margin-bottom:1.1rem;color:#991B1B;font-size:0.9rem;">
+                <strong>&#9888; {freshness.message}</strong>
             </div>
             """,
             unsafe_allow_html=True,

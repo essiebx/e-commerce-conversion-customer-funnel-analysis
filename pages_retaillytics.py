@@ -61,6 +61,7 @@ def load_clean_events_sample(max_rows: int = 250_000, mtime: float = 0.0) -> pd.
         "event_type": ["event_type", "event", "stage", "action", "event_name"],
         "event_timestamp_utc": [
             "event_timestamp_utc",
+            "event_timestamp",
             "timestamp_utc",
             "timestamp",
             "event_time",
@@ -90,21 +91,34 @@ def _build_journey_paths(events_df: pd.DataFrame, max_depth: int) -> pd.DataFram
     sub = events_df[events_df["event_type"].isin(STAGE_SHORT.keys())].copy()
     if sub.empty:
         return pd.DataFrame()
-    sub["step_label"] = sub["event_type"].map(STAGE_SHORT)
 
-    user_paths = sub.groupby("visitor_id", as_index=False).agg(
-        steps=("step_label", lambda s: list(s.iloc[:max_depth])),
-        has_purchase=("event_type", lambda s: bool((s == "purchase").any())),
-        first_ts=("ts", "min"),
-        last_purchase_ts=(
-            "ts",
-            lambda s: s[sub.loc[s.index, "event_type"] == "purchase"].max()
-            if (sub.loc[s.index, "event_type"] == "purchase").any()
-            else pd.NaT,
-        ),
+    sub = sub.sort_values(["visitor_id", "ts"], kind="mergesort")
+    sub["step_label"] = sub["event_type"].map(STAGE_SHORT)
+    sub["_step_rank"] = sub.groupby("visitor_id", observed=True).cumcount()
+
+    capped = sub.loc[sub["_step_rank"] < max_depth]
+    steps_s = capped.groupby("visitor_id", observed=True)["step_label"].agg(" -> ".join)
+    path_len_s = capped.groupby("visitor_id", observed=True)["step_label"].size()
+    first_ts_s = sub.groupby("visitor_id", observed=True)["ts"].min()
+    purch_sub = sub.loc[sub["event_type"] == "purchase"]
+    last_purch_ts_s = pd.Series(pd.NaT, index=steps_s.index, dtype=first_ts_s.dtype)
+    if not purch_sub.empty:
+        purch_last = purch_sub.groupby("visitor_id", observed=True)["ts"].max()
+        has_purch_s = pd.Series(steps_s.index.isin(purch_last.index), index=steps_s.index)
+        last_purch_ts_s = purch_last.reindex(steps_s.index)
+    else:
+        has_purch_s = pd.Series(False, index=steps_s.index)
+
+    user_paths = pd.DataFrame(
+        {
+            "visitor_id": steps_s.index,
+            "path_str": steps_s.to_numpy(),
+            "path_length": path_len_s.reindex(steps_s.index).to_numpy(),
+            "has_purchase": has_purch_s.to_numpy(),
+            "first_ts": first_ts_s.reindex(steps_s.index).to_numpy(),
+            "last_purchase_ts": last_purch_ts_s.to_numpy(),
+        }
     )
-    user_paths["path_str"] = user_paths["steps"].apply(lambda lst: " -> ".join(lst))
-    user_paths["path_length"] = user_paths["steps"].apply(len)
     user_paths["hours_to_purchase"] = (
         user_paths["last_purchase_ts"] - user_paths["first_ts"]
     ).dt.total_seconds() / 3600.0

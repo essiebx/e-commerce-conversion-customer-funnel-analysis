@@ -1,0 +1,19 @@
+"""Streamlit entrypoint forwarding to the repository root ``app.py``.
+
+Allows launching via either ``streamlit run app.py`` (Streamlit Community Cloud)
+or ``streamlit run app/app.py``.
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from app import main  # noqa: E402
+
+if __name__ == "__main__":
+    main()

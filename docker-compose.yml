@@ -1,0 +1,37 @@
+services:
+  dashboard:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: funnel-dashboard
+    ports:
+      - "8501:8501"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      FUNNEL_ENV: production
+      FRESHNESS_SLA_HOURS: "24"
+    volumes:
+      - ./reports:/app/reports:ro
+    restart: unless-stopped
+
+  pipeline:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: funnel-pipeline
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      FUNNEL_ENV: production
+      PIPELINE_MODE: incremental
+      LOG_FORMAT: json
+      PROMETHEUS_ENABLED: "true"
+    volumes:
+      - ./data:/app/data
+      - ./reports:/app/reports
+    command: ["python", "-m", "pipeline.orchestration.dag", "--mode", "incremental"]
+    profiles:
+      - batch

@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  lint-and-typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: python -m pip install ruff mypy
+      - run: ruff check pipeline analytics scripts tests src
+      - run: mypy pipeline
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: python -m pip install -r requirements.txt pytest pytest-cov
+      - run: pytest --cov=pipeline --cov-report=term-missing --cov-fail-under=80
+
+  dashboard-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - name: Smoke test dashboard config and freshness check
+        run: |
+          python -c "
+          import json
+          from pathlib import Path
+          from pipeline.config import load_settings
+          from pipeline.freshness import check_freshness
+          s = load_settings()
+          m = json.loads(Path('reports/manifest.json').read_text(encoding='utf-8'))
+          status = check_freshness(m, sla_hours=s.freshness_sla_hours)
+          print('Freshness status:', status)
+          assert s.freshness_sla_hours > 0
+          "
