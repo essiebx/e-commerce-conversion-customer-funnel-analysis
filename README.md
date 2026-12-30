@@ -49,16 +49,18 @@ From the analysis of 2,756,101 cleaned events from the Retailrocket dataset, the
 | Funnel Stage | Unique Users | Step Conversion Rate | Overall Conversion Rate | Drop-Off Users | Stage Drop-Off Rate |
 | :--- | :---: | :---: | :---: | :---: | :---: |
 | **`product_view`** | **1,404,179** | 100.00% | 100.00% | — | — |
-| **`cart`** | **32,272** | 2.30% | 2.30% | 1,371,907 | **97.70%** |
-| **`purchase`** | **9,956** | **30.85%** | **0.71%** | 22,316 | 69.15% |
+| **`cart`** | **32,934** | 2.35% | 2.35% | 1,371,245 | **97.65%** |
+| **`purchase`** | **9,952** | **30.22%** | **0.71%** | 22,982 | 69.78% |
+
+*Note: Numbers match [`reports/funnel_summary.csv`](reports/funnel_summary.csv) exactly. Approximately `3,401` visitors (`1,407,580` total unique visitors minus `1,404,179` viewers) had cart or purchase events without a prior `product_view` and are quantified as unattributed/direct visitors via `analytics.statistics.compute_unattributed_visitors`. In [`reports/data_quality_summary.csv`](reports/data_quality_summary.csv), `raw_rows == clean_rows == 2,756,101` because deduplication ran after synthetic `event_id` assignment; semantic deduplication on `(visitorid, itemid, event, timestamp)` is documented in [`docs/data_dictionary.md`](docs/data_dictionary.md).*
 
 ### Core Insights:
 
-1. **The Primary Bottleneck is Discovery-to-Cart (97.70% Drop-Off):**
-   - Out of 1.4M visitors viewing products, only 2.30% add an item to their shopping cart.
+1. **The Primary Bottleneck is Discovery-to-Cart (97.65% Drop-Off):**
+   - Out of 1.4M visitors viewing products, only 2.35% add an item to their shopping cart.
    - **Action Item:** Focus optimization on product detail page (PDP) usability, social proof/reviews, transparent pricing/shipping expectations, search relevancy, and prominent "Add to Cart" CTAs.
-2. **High Cart-to-Purchase Intent (30.85% Step Conversion):**
-   - Once a shopper commits an item to the cart, nearly 1 in 3 (30.85%) converts to a completed purchase.
+2. **High Cart-to-Purchase Intent (30.22% Step Conversion):**
+   - Once a shopper commits an item to the cart, nearly 1 in 3 (30.22%) converts to a completed purchase.
    - **Action Item:** Protect this conversion channel with streamlined checkout flows, guest checkout options, abandoned cart email notifications, and automated recovery reminders.
 3. **End-to-End Conversion:**
    - Overall conversion rate from initial product view to completed purchase stands at **0.71%**, typical of large-scale open browse e-commerce catalogs.
@@ -438,6 +440,59 @@ The dashboard is hosted on **Streamlit Community Cloud** and serves directly fro
    - Select your repository and branch (`master`).
    - Set the Main file path to `app.py`.
    - Click **Deploy**.
+
+---
+
+## Production Readiness & Operations
+
+### Daily Orchestration (Incremental vs. Backfill)
+
+The daily DAG (`pipeline/orchestration/dag.py`) runs `extract → validate → transform → funnel → report → publish`:
+
+```bash
+# Incremental run (skips unchanged source files via SHA-256 watermark & unchanged date partitions)
+python -m pipeline.orchestration.dag --events-file data/raw/retailrocket/events.csv --mode incremental
+
+# Full backfill (forces reprocessing of all partitions)
+python -m pipeline.orchestration.dag --events-file data/raw/retailrocket/events.csv --mode backfill
+```
+
+### Configuration & Secrets
+
+Runtime settings are loaded and validated on startup via `pipeline/config.py`. Copy `.env.example` to `.env` for local overrides and never commit credentials or `.env`.
+
+### Data Contracts, Observability & Freshness SLA
+
+- **Data contracts (`pipeline/contracts.py`):** Enforces required columns, nullability, enum values (`event` / `stage`), UTC timestamp bounds, and identifier integrity at both raw and normalized boundaries.
+- **Observability (`pipeline/observability.py`):** Emits structured JSON logs, exports Prometheus textfile metrics (`rows_in`, `rows_out`, `drop_reasons`, `funnel_stage_users`, `freshness_age_hours`), and evaluates DQ/drift/freshness alerts.
+- **Freshness SLA (`pipeline/freshness.py`):** Enforces a configurable freshness SLO (`FRESHNESS_SLA_HOURS`, default `24`). The Streamlit dashboard renders a red warning banner whenever `reports/manifest.json` is stale or missing `generated_at_utc`.
+
+### Docker Deployment
+
+```bash
+# Run dashboard container
+docker compose up --build dashboard
+
+# Run batch pipeline container
+docker compose --profile batch run --rm pipeline
+```
+
+### Dashboard Security & Access Posture
+
+The public Streamlit Cloud deployment exposes **only pre-computed, aggregated, anonymized metrics** in `reports/` — no raw event logs, visitor IDs, or PII are served. For internal deployments, place the container behind an SSO/OAuth reverse proxy (such as OAuth2 Proxy, nginx with OIDC, or Cloudflare Access).
+
+### Reproducibility & CI
+
+- Project metadata, optional extras (`config`, `contracts`, `observability`, `orchestration`, `dev`), and tool configs (`ruff`, `mypy`, `pytest`) live in [`pyproject.toml`](pyproject.toml). Run `uv lock` in an online environment to pin `uv.lock`.
+- [`.github/workflows/tests.yml`](.github/workflows/tests.yml) runs `ruff`, `mypy`, `pytest --cov=pipeline --cov-fail-under=80`, `pip-audit`, `bandit`, a `Trivy` filesystem scan, and a dashboard freshness smoke test.
+
+---
+
+### Documentation & Runbooks
+
+- [Data Dictionary (`docs/data_dictionary.md`)](docs/data_dictionary.md): Raw & normalized schemas, UTC/tie-breaking policy, semantic dedup key, referential integrity, scaling path (Parquet + DuckDB/Polars, dbt), and retention policy.
+- [Operations Runbook (`docs/runbook.md`)](docs/runbook.md): Daily run, backfill, rollback, and freshness SLA incident response.
+- Statistical & sensitivity helpers (`analytics/statistics.py`): Wilson score CIs, two-proportion z-test, unbounded vs. 7d/30d/30-min session-scoped funnel sensitivity, item-consistent funnel, unattributed visitors, and acquisition cohort retention.
 
 ---
 

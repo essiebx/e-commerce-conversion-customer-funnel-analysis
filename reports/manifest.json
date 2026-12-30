@@ -1,5 +1,5 @@
 {
-  "generated_at_utc": "2026-12-10T09:29:12.149172+00:00",
+  "generated_at_utc": "2026-12-30T14:12:40.655927+00:00",
   "source_dataset": "data/processed/ecommerce_funnel_events_clean.csv",
   "total_events": 2756101,
   "unique_visitors": 1407580,
